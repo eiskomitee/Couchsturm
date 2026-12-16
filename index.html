@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#10161f">
 <link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&display=swap" rel="stylesheet">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -21,10 +23,28 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .screen{position:fixed;inset:0;display:none;flex-direction:column}
 .screen.on{display:flex}
 /* ---------- Start ---------- */
-#start{align-items:center;justify-content:center;gap:14px;padding:24px;background:radial-gradient(ellipse at 50% 20%,#24344a 0%,#10161f 70%)}
-.logo{font-size:44px;font-weight:900;letter-spacing:1px;text-align:center;line-height:1}
-.logo span{color:var(--acc)}
-.sub{color:var(--mut);text-align:center;margin-bottom:18px}
+#start{align-items:center;justify-content:space-between;padding:calc(28px + env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom));background:#0b0f16;overflow:hidden}
+.stbg{position:absolute;inset:-6%;background-size:cover;background-position:center;opacity:0;animation:stfade 24s infinite,stpan 24s infinite ease-in-out}
+.stbg:nth-child(2){animation-delay:8s,8s}.stbg:nth-child(3){animation-delay:16s,16s}
+@keyframes stfade{0%{opacity:0}6%{opacity:1}33%{opacity:1}40%{opacity:0}100%{opacity:0}}
+@keyframes stpan{0%{transform:scale(1.18) translate(-2%,2%)}40%{transform:scale(1.32) translate(2%,-3%)}100%{transform:scale(1.32) translate(2%,-3%)}}
+.stshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,11,17,.82) 0%,rgba(8,11,17,.25) 30%,rgba(8,11,17,.15) 48%,rgba(8,11,17,.85) 72%,#080b11 100%),radial-gradient(ellipse at 50% 40%,transparent 40%,rgba(0,0,0,.55) 100%)}
+.sttop,.stbot{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;width:100%}
+.emblem{width:74px;height:74px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.6));margin-bottom:6px}
+.logo{font-family:Cinzel,Georgia,serif;font-size:clamp(32px,10vw,54px);font-weight:900;letter-spacing:1px;line-height:1;text-align:center;
+  background:linear-gradient(180deg,#fff6d6 0%,#f6c955 45%,#b97f1c 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 3px 0 #3a2508) drop-shadow(0 8px 18px rgba(0,0,0,.7))}
+.sub{font-family:Cinzel,Georgia,serif;color:#e9dcc0;text-align:center;font-size:14px;letter-spacing:3px;text-transform:uppercase;margin-top:10px;text-shadow:0 2px 8px #000}
+.feats{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap;justify-content:center}
+.feats span{font-size:12px;font-weight:700;padding:5px 10px;border-radius:20px;background:rgba(10,14,20,.6);border:1px solid rgba(242,182,50,.35);color:#f3e3b8;backdrop-filter:blur(4px)}
+.stbot{gap:10px}
+.stmap{position:relative;z-index:1;font-family:Cinzel,Georgia,serif;font-size:12px;letter-spacing:3px;color:#e9dcc0;opacity:.85;height:16px;text-shadow:0 2px 6px #000}
+.stmap b{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;font-weight:700;opacity:0;animation:stfade 24s infinite}
+.stmap b:nth-child(2){animation-delay:8s}.stmap b:nth-child(3){animation-delay:16s}
+#start .big{width:min(360px,100%);backdrop-filter:blur(6px);background:rgba(18,24,34,.72);border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 22px rgba(0,0,0,.45)}
+#start .big.pri{background:linear-gradient(180deg,#ffd77a,#f2b632 55%,#c98d17);color:#2a1a03;border:1px solid #ffe7a6;font-family:Cinzel,Georgia,serif;font-weight:900;letter-spacing:1.5px;font-size:20px;text-transform:uppercase;box-shadow:0 4px 0 #8a5d0c,0 12px 26px rgba(0,0,0,.5)}
+#start .big.pri:active{transform:translateY(2px);box-shadow:0 2px 0 #8a5d0c,0 6px 14px rgba(0,0,0,.5)}
+@media (prefers-reduced-motion:reduce){.stbg{animation:none;opacity:0}.stbg:first-child{opacity:1;transform:scale(1.2)}.stmap b{animation:none}.stmap b:first-child{opacity:1}}
 .big{width:min(340px,90vw);padding:16px;border-radius:14px;background:var(--panel2);font-size:18px;font-weight:700;border:1px solid var(--line)}
 .big.pri{background:var(--acc);color:#1a1205;border:0}
 .big:disabled{opacity:.45}
@@ -160,11 +180,29 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 
 <!-- Start -->
 <div id="start" class="screen on">
-  <div class="logo">COUCH<span>STURM</span></div>
-  <div class="sub">Erobere die Karte – auf dem Sofa oder unterwegs</div>
-  <button class="big pri" id="bNew">Neues Spiel</button>
-  <button class="big" id="bCont" style="display:none">Weiterspielen<span class="tiny" id="contInfo"></span></button>
-  <button class="big" id="bOnline">🌐 Online spielen<span class="tiny">Jeder auf seinem eigenen Handy</span></button>
+  <div class="stbg" style="background-image:url(art/rheinmain.webp)"></div>
+  <div class="stbg" style="background-image:url(art/mittelerde.webp)"></div>
+  <div class="stbg" style="background-image:url(art/hogwarts.webp)"></div>
+  <div class="stshade"></div>
+  <div class="sttop">
+    <svg class="emblem" viewBox="0 0 100 100" aria-hidden="true">
+      <defs><linearGradient id="emg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1c2"/><stop offset=".5" stop-color="#f2b632"/><stop offset="1" stop-color="#a86f12"/></linearGradient></defs>
+      <path d="M50 4 L88 18 V48 C88 72 70 88 50 96 C30 88 12 72 12 48 V18 Z" fill="#141b27" stroke="url(#emg)" stroke-width="4"/>
+      <rect x="34" y="36" width="32" height="40" fill="url(#emg)"/>
+      <rect x="34" y="28" width="7" height="9" fill="url(#emg)"/><rect x="46.5" y="28" width="7" height="9" fill="url(#emg)"/><rect x="59" y="28" width="7" height="9" fill="url(#emg)"/>
+      <path d="M44 76 V64 a6 6 0 0 1 12 0 V76 Z" fill="#141b27"/><rect x="47" y="44" width="6" height="9" fill="#141b27"/>
+      <rect x="49" y="10" width="2" height="19" fill="url(#emg)"/><path d="M51 11 L64 15 L51 19 Z" fill="#e04848"/>
+    </svg>
+    <div class="logo">COUCHSTURM</div>
+    <div class="sub">Erobere die Welt vom Sofa aus</div>
+    <div class="feats"><span>3 Karten</span><span>Online</span><span>Computergegner</span><span>Missionen</span></div>
+  </div>
+  <div class="stbot">
+    <div class="stmap"><b>✦ Rhein-Main ✦</b><b>✦ Mittelerde ✦</b><b>✦ Zauberwelt ✦</b></div>
+    <button class="big pri" id="bNew">⚔ Neues Spiel</button>
+    <button class="big" id="bCont" style="display:none">▶ Weiterspielen<span class="tiny" id="contInfo"></span></button>
+    <button class="big" id="bOnline">🌐 Online spielen<span class="tiny">Jeder auf seinem eigenen Handy</span></button>
+  </div>
 </div>
 
 <!-- Online -->
