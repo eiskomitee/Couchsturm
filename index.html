@@ -200,6 +200,12 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
     <button data-m="world">🌍 Weltherrschaft</button>
   </div>
   <div class="hint" id="modeHint"></div>
+  <h2 style="margin-top:18px">Startaufstellung</h2>
+  <div class="seg" id="setups">
+    <button data-s="classic" class="on">🏰 Klassisch</button>
+    <button data-s="quick">⚡ Schnellstart</button>
+  </div>
+  <div class="hint" id="setupHint"></div>
 
   <h2 style="margin-top:18px">Spieler <span id="pc"></span></h2>
   <div id="players"></div>
@@ -296,13 +302,14 @@ const G = (() => {
       const start = shuffle([...Array(n).keys()]);
       ids.forEach((t, i) => { s.owner[t] = start[i % n]; s.armies[t] = 1; });
     } while (tries++ < 500 && map.continents.some(c => c.terrs.every(t => s.owner[t] === s.owner[c.terrs[0]])));
-    // Startarmeen: Aufstellung in 3 Runden (oder zufällig)
+    // Startarmeen: klassisch reihum je 5 setzen, oder Schnellstart
     const total = START_ARMIES[n] || 30;
     s.setupLeft = []; s.setupChunk = [];
     for (let p = 0; p < n; p++) {
       const mine = ids.filter(t => s.owner[t] === p);
       const left = total - mine.length;
-      s.setupLeft[p] = 0; // Start: überall genau 1 Armee, keine Aufstellung
+      if (cfg.setup === 'quick') s.setupLeft[p] = 0; // Schnellstart: überall genau 1 Armee
+      else { s.setupLeft[p] = Math.max(0, left); s.setupChunk[p] = 5; } // klassisch: reihum je 5 setzen
     }
     // Kartenstapel
     const syms = [0, 1, 2];
@@ -310,6 +317,7 @@ const G = (() => {
     if (cfg.mode === 'missions') buildMissions(players).forEach((m, i) => players[i].mission = m);
     snapHist(s);
     s.cur = s.first = rnd(n);
+    s.setupRounds = Math.max(0, ...s.setupLeft.map(x => Math.ceil(x / 5)));
     if (s.setupLeft.some(x => x > 0)) beginSetup(s);
     else beginTurn(s);
     log(s, `Spiel gestartet – ${players[s.cur].name} beginnt.`);
@@ -317,7 +325,7 @@ const G = (() => {
   }
   function beginSetup(s) {
     s.phase = 'setup'; s.reinforce = Math.min(s.setupChunk[s.cur], s.setupLeft[s.cur]);
-    s.setupRound = 3 - Math.ceil(s.setupLeft[s.cur] / s.setupChunk[s.cur]) + 1;
+    s.setupRound = (s.setupRounds || 1) - Math.ceil(s.setupLeft[s.cur] / s.setupChunk[s.cur]) + 1;
   }
   function endSetup(s) {
     if (s.phase !== 'setup') return { err: 'Keine Aufstellung.' };
@@ -726,6 +734,9 @@ function renderSetup(){
   $('maps').innerHTML = MAPS.map(m=>`<div class="mapcard ${cfg.map===m.id?'on':''}" data-id="${m.id}">${miniMap(m)}${m.name}<span class="tiny">${m.terrs.length} Gebiete · ${m.continents.length} Kontinente</span></div>`).join('');
   $('maps').querySelectorAll('.mapcard').forEach(el=>el.onclick=()=>{ cfg.map=el.dataset.id; renderSetup(); });
   $('modes').querySelectorAll('button').forEach(b=>{ b.classList.toggle('on', b.dataset.m===cfg.mode); b.onclick=()=>{ cfg.mode=b.dataset.m; renderSetup(); }; });
+  cfg.setup = cfg.setup || 'classic';
+  $('setups').querySelectorAll('button').forEach(b=>{ b.classList.toggle('on', b.dataset.s===cfg.setup); b.onclick=()=>{ cfg.setup=b.dataset.s; renderSetup(); }; });
+  $('setupHint').textContent = cfg.setup==='classic' ? 'Wie im Original: Auf jedem Gebiet 1 Armee, dann setzt jeder reihum seine Startarmeen (je 5 pro Durchgang). Erst danach beginnt der erste Angriff.' : 'Nur 1 Armee pro Gebiet, es geht sofort los – schneller, aber der Startspieler ist im Vorteil.';
   $('modeHint').textContent = cfg.mode==='missions' ? 'Jeder bekommt einen geheimen Auftrag – wer ihn zuerst erfüllt, gewinnt.' : 'Wer alle Gebiete erobert, gewinnt. Dauert länger.';
   $('pc').textContent = `(${cfg.players.length})`;
   $('players').innerHTML = cfg.players.map((p,i)=>`<div class="pl">
@@ -756,7 +767,7 @@ $('sGo').onclick=()=>{
   store.set(CFG_KEY,cfg);
   if (cfg.online){ if(!cfg.players.some(p=>!p.ai)) return toast2('Mindestens ein Mensch muss mitspielen.'); netCreate().catch(e=>toast2('Online nicht erreichbar: '+e.message)); return; }
   const map = MAPS.find(m=>m.id===cfg.map);
-  const s = G.newGame(map, { mode:cfg.mode, players: cfg.players.map(p=>({ name:p.name, ai:p.ai, color:COLORS[p.c][0] })) });
+  const s = G.newGame(map, { mode:cfg.mode, setup:cfg.setup||'classic', players: cfg.players.map(p=>({ name:p.name, ai:p.ai, color:COLORS[p.c][0] })) });
   startGame({ s, seen:{} , lastSeenLog:{} });
 };
 
@@ -941,7 +952,7 @@ function render(){
   if(!S) return;
   const P=curP(), human = NET ? (S.cur===NET.seat && S.phase!=='over') : (!P.ai && !UI.handover);
   $('whoDot').style.background=P.color; $('whoName').textContent=P.name+(P.ai?' 🤖':'')+(NET&&S.cur===NET.seat?' (du)':'');
-  $('phase').textContent = S.phase==='over' ? 'Spiel vorbei' : (S.phase==='setup' ? `Aufstellung · Runde ${S.setupRound}/3` : ({reinforce:'Verstärken',attack:'Angreifen',fortify:'Verschieben'})[S.phase] + ` · Runde ${S.turn}`);
+  $('phase').textContent = S.phase==='over' ? 'Spiel vorbei' : (S.phase==='setup' ? `Aufstellung · Runde ${S.setupRound}/${S.setupRounds||1}` : ({reinforce:'Verstärken',attack:'Angreifen',fortify:'Verschieben'})[S.phase] + ` · Runde ${S.turn}`);
   const mi = meIdx(); const showOwn = mi>=0 ? S.players[mi] : null;
   $('cardN').textContent = showOwn ? showOwn.cards.length : '–';
   $('bMission').style.display = S.mode==='missions' ? '' : 'none';
@@ -995,11 +1006,12 @@ function renderPanel(){
   if (UI.handover){ pn.innerHTML=''; return; }
   let h='';
   if (S.phase==='setup'){
-    h+=`<div class="ptxt">Aufstellung (Runde ${S.setupRound}/3): Setze <b>${S.reinforce}</b> Armee${S.reinforce===1?'':'n'} auf deine Gebiete.</div>`;
-    h+=`<div class="chips">${[1,3,5,0].map(n=>`<button class="chip ${UI.amt===n?'on':''}" data-n="${n}">${n||'Alle'}</button>`).join('')}</div>`;
+    h+=`<div class="ptxt">Aufstellung (Runde ${S.setupRound}/${S.setupRounds||1}): Setze <b>${S.reinforce}</b> Armee${S.reinforce===1?'':'n'} auf deine Gebiete.</div>`;
+    h+=`<div class="chips">${[1,3,5,0].map(n=>`<button class="chip ${UI.amt===n?'on':''}" data-n="${n}">${n||'Alle'}</button>`).join('')}<button class="chip" id="pUndo" style="flex:0 0 52px" ${undoList().length?'':'disabled'}>↶</button></div>`;
     h+=`<div class="btns"><button class="btn pri" id="pNext" ${S.reinforce>0?'disabled':''}>Fertig ▶</button></div>`;
     pn.innerHTML=h;
-    pn.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{ UI.amt=+c.dataset.n; renderPanel(); });
+    pn.querySelectorAll('.chip[data-n]').forEach(c=>c.onclick=()=>{ UI.amt=+c.dataset.n; renderPanel(); });
+    $('pUndo').onclick=doUndo;
     $('pNext').onclick=()=>{ const r=G.endSetup(S); if(r.err) return toast(r.err); if(r.started) toast('Aufstellung fertig – los geht\'s!'); afterTurnEnd(r); };
     return;
   }
@@ -1009,7 +1021,7 @@ function renderPanel(){
     h+=`<div class="chips">${[1,3,5,0].map(n=>`<button class="chip ${UI.amt===n?'on':''}" data-n="${n}">${n||'Alle'}</button>`).join('')}<button class="chip" id="pUndo" style="flex:0 0 52px" ${undoList().length?'':'disabled'} title="Rückgängig">↶</button></div>`;
     h+=`<div class="btns"><button class="btn" id="pCards">🃏 Karten (${P.cards.length})</button><button class="btn pri" id="pNext" ${S.reinforce>0||must?'disabled':''}>${S.returnToAttack?'Weiter angreifen':'Zum Angriff'} ▶</button></div>`;
     pn.innerHTML=h;
-    pn.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{ UI.amt=+c.dataset.n; renderPanel(); });
+    pn.querySelectorAll('.chip[data-n]').forEach(c=>c.onclick=()=>{ UI.amt=+c.dataset.n; renderPanel(); });
     $('pCards').onclick=openCards; $('pUndo').onclick=doUndo;
     $('pNext').onclick=()=>{ const r=S.returnToAttack?G.backToAttack(S):G.endReinforce(S); if(r.err) return toast(r.err); UI.sel=UI.tgt=null; save(); render(); };
     return;
@@ -1080,7 +1092,7 @@ function bindSlider(min,max,get,set){
   document.querySelectorAll('.quick .chip').forEach(b=>b.onclick=()=>put(b.dataset.q==='min'?min:b.dataset.q==='max'?max:Math.round((min+max)/2)));
   show();
 }
-function undoList(){ const k=S.turn+':'+S.cur+':'+S.phase+':'+(S.trades||0); if(UI.undoKey!==k){ UI.undoKey=k; UI.undo=[]; } return UI.undo; }
+function undoList(){ const k=S.turn+':'+S.cur+':'+S.phase+':'+(S.trades||0)+':'+(S.setupRound||0); if(UI.undoKey!==k){ UI.undoKey=k; UI.undo=[]; } return UI.undo; }
 function doUndo(){ const u=undoList().pop(); if(!u) return; if(S.owner[u.t]!==S.cur || S.armies[u.t]-u.n<1) return; S.armies[u.t]-=u.n; S.reinforce+=u.n; save(); render(); toast(`↶ ${u.n} von ${tn(u.t)} zurückgenommen`); }
 function doAttack(bl){
   if (UI.rolling) return;
@@ -1091,6 +1103,14 @@ function doAttack(bl){
   if (r.err) return toast(r.err);
   const pend=S.pending; S.pending=null; const af=S.armies[from], at=S.armies[to], ownNow=S.owner[to];
   S.armies[from]=before[0]; S.armies[to]=before[1]; S.owner[to]=def;
+  if (bl){ // Blitz: sofortiges Ergebnis, keine Animation
+    S.armies[from]=af; S.armies[to]=at; S.owner[to]=ownNow; S.pending=pend; save();
+    [from,to].forEach(t=>{ const e=terrEls[t]; e.classList.remove('flash'); void e.getBoundingClientRect(); e.classList.add('flash'); });
+    if (r.conquered){ UI.moveN=S.pending?S.pending.max:0; if (r.eliminated!==undefined) toast(`☠️ ${S.players[def].name} ist raus!`);
+      const keep=S.pending; S.pending=null; render(); S.pending=keep; setTimeout(()=>{ render(); if (S.phase==='over') showWin(); }, 800); return; }
+    if (S.armies[from]<2){ render(); setTimeout(()=>{ if(UI.sel===from){ UI.sel=null; UI.tgt=null; render(); } },1200); return; }
+    render(); if (S.phase==='over') showWin(); return;
+  }
   UI.rolling=[r.A.length, r.D.length]; renderPanel();
   try{ navigator.vibrate&&navigator.vibrate(30); }catch(e){}
   let ticks=0; const iv=setInterval(()=>{ if(++ticks>8) return; const d=document.querySelector('#panel .dice'); if(d){ const t2=document.createElement('div'); t2.innerHTML=rollingHTML(UI.rolling[0],UI.rolling[1]); d.replaceWith(t2.firstChild); } },75);
@@ -1226,7 +1246,7 @@ function showHandover(many, needMission, first){
   openOv(`<div class="hand">
     ${first&&S.turn===1&&S.cur===S.first?'<div style="font-size:30px">🎲</div><div style="color:var(--mut)">Ausgewürfelt – es beginnt</div>':(many?'<div style="color:var(--mut)">Handy weitergeben an</div>':'<div style="color:var(--mut)">Du bist dran</div>')}
     <div class="dot" style="background:${P.color}"></div><div class="nm">${P.name}</div>
-    <div style="color:var(--mut);margin-top:6px">${S.phase==='setup'?`Aufstellung ${S.setupRound}/3 · ${S.reinforce} Armeen setzen`:`Runde ${S.turn} · ${S.reinforce} neue Armeen`}</div>
+    <div style="color:var(--mut);margin-top:6px">${S.phase==='setup'?`Aufstellung ${S.setupRound}/${S.setupRounds||1} · ${S.reinforce} Armeen setzen`:`Runde ${S.turn} · ${S.reinforce} neue Armeen`}</div>
     ${sum}
     <button class="btn pri" style="width:100%;margin-top:14px" id="hGo">${many?`Ich bin ${P.name} – los!`:'Los geht\'s'}</button></div>`, true);
   $('hGo').onclick=()=>{
@@ -1277,9 +1297,9 @@ function openMenu(tab){
   if (tab==='stats') body=statsHTML();
   if (tab==='log') body=`<div class="log">${S.log.slice().reverse().join('<br>')}</div>`;
   if (tab==='rules') body=`<div class="log" style="color:var(--txt);max-height:50vh">
-    <b>Start:</b> Auf jedem Gebiet steht 1 Armee, der Startspieler wird ausgewürfelt.<br>
+    <b>Start:</b> Auf jedem Gebiet steht 1 Armee, der Startspieler wird ausgewürfelt. ${S.setupRounds?'Danach setzt jeder reihum seine Startarmeen (je 5), dann beginnt der Startspieler.':'Schnellstart: Es geht sofort los.'}<br>
     <b>1. Verstärken:</b> Gebiete ÷ 3 (mind. 3) + Bonus für komplette Kontinente (steht im Banner) + Kartentausch. Je mehr Zugänge ein Kontinent hat, desto höher der Bonus.<br>
-    <b>2. Angreifen:</b> Eigenes Gebiet (2+ Armeen) → Nachbar. Angreifer würfelt bis 3, Verteidiger bis 2. Höchste Würfel werden verglichen, bei Gleichstand gewinnt der Verteidiger. ⚡ Blitz würfelt bis zur Eroberung oder bis nur noch 1 Armee übrig ist.<br>
+    <b>2. Angreifen:</b> Eigenes Gebiet (2+ Armeen) → Nachbar. Angreifer wählt 1–3 Würfel (höchstens Armeen−1), Verteidiger würfelt bis 2. Nach einer Eroberung musst du mindestens so viele Armeen nachziehen, wie du Würfel benutzt hast. Höchste Würfel werden verglichen, bei Gleichstand gewinnt der Verteidiger. ⚡ Blitz würfelt bis zur Eroberung oder bis nur noch 1 Armee übrig ist.<br>
     <b>3. Verschieben:</b> Einmal pro Zug Armeen zwischen verbundenen eigenen Gebieten.<br>
     <b>Karten:</b> Mindestens eine Eroberung im Zug = 1 Karte. Tauschwert steigt: 4, 6, 8, 10, 12, 15, dann +5.<br>
     <b>Vernichtung:</b> Wer einen Spieler auslöscht, bekommt dessen Karten.<br>
@@ -1377,7 +1397,7 @@ function setupTitle() {
 async function netCreate() {
   const seats = cfg.players.map(p => ({ name: p.name, c: p.c, ai: !!p.ai, client: null }));
   seats[seats.findIndex(s => !s.ai)].client = CLIENT;
-  const meta = { map: cfg.map, mode: cfg.mode, host: CLIENT, seats, started: false };
+  const meta = { map: cfg.map, mode: cfg.mode, setup: cfg.setup || 'classic', host: CLIENT, seats, started: false };
   const c = await sb();
   for (let i = 0; i < 6; i++) {
     const code = genCode();
@@ -1424,7 +1444,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) netP
 function renderLobby() {
   const M = NET.meta, m = MAPS.find(x => x.id === M.map);
   $('lCode').textContent = NET.code;
-  $('lMap').textContent = (m ? m.name : '') + ' · ' + (M.mode === 'missions' ? 'Missionen' : 'Weltherrschaft');
+  $('lMap').textContent = (m ? m.name : '') + ' · ' + (M.mode === 'missions' ? 'Missionen' : 'Weltherrschaft') + ' · ' + ((M.setup || 'classic') === 'classic' ? 'Klassisch' : 'Schnellstart');
   const mine = NET.seat;
   $('lSeats').innerHTML = M.seats.map((s, i) => {
     let st;
@@ -1456,7 +1476,7 @@ async function netStart() {
   const M = NET.meta;
   if (M.seats.some(s => !s.ai && !s.client)) return toast2('Es fehlen noch Mitspieler.');
   const map = MAPS.find(x => x.id === M.map);
-  const s = G.newGame(map, { mode: M.mode, players: M.seats.map(p => ({ name: p.name, ai: p.ai, color: COLORS[p.c][0] })) });
+  const s = G.newGame(map, { mode: M.mode, setup: M.setup || 'classic', players: M.seats.map(p => ({ name: p.name, ai: p.ai, color: COLORS[p.c][0] })) });
   const meta = { ...M, started: true };
   try {
     const ok = await netWrite({ meta, game: s });
