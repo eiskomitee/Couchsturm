@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#10161f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Couchsturm">
 <title>Couchsturm</title>
 <meta name="claude:search" content="Ein rundenbasiertes Eroberungs-Strategiespiel im Stil klassischer Brettspiele für das Handy. Spieler verstärken Gebiete, greifen mit Würfeln Nachbargebiete an und erfüllen geheime Missionen. Zwei Karten (eine regionale Städtekarte und eine Fantasy-Welt), 2 bis 6 Spieler, Computergegner und Weitergeben am selben Gerät. Dunkle Oberfläche mit farbigen Gebieten und Armee-Zählern.">
 <style>
@@ -68,10 +75,30 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .chips{display:flex;gap:6px;margin-bottom:8px}
 .chip{flex:1;padding:9px 0;border-radius:10px;background:var(--panel2);border:1px solid var(--line);font-weight:700}
 .chip.on{background:var(--acc);color:#1a1205;border-color:var(--acc)}
-.dice{display:flex;gap:5px;align-items:center;justify-content:center;margin:2px 0 8px;font-weight:700}
-.die{width:30px;height:30px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900}
-.die.a{background:#d94040;color:#fff}.die.d{background:#e9eef5;color:#14202e}
-.die.lost{opacity:.35}
+.dice{display:flex;gap:7px;align-items:center;justify-content:center;margin:2px 0 6px;min-height:46px}
+.die{width:40px;height:40px;border-radius:9px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:6px;box-shadow:0 3px 0 rgba(0,0,0,.35),inset 0 -2px 0 rgba(0,0,0,.15);transition:opacity .3s,transform .3s}
+.die i{width:7px;height:7px;border-radius:50%;place-self:center;visibility:hidden}
+.die i.on{visibility:visible}
+.die.a{background:linear-gradient(145deg,#e85a5a,#b92f2f)}.die.a i{background:#fff}
+.die.d{background:linear-gradient(145deg,#ffffff,#d6dce5)}.die.d i{background:#14202e}
+.die.lost{opacity:.3;transform:scale(.86)}
+.die.roll{animation:roll .16s infinite alternate ease-in-out}
+@keyframes roll{0%{transform:rotate(-14deg) translateY(-3px)}100%{transform:rotate(14deg) translateY(2px)}}
+.vs{margin:0 6px;color:var(--mut);font-weight:800}
+.bres{text-align:center;font-size:13px;color:var(--mut);margin-bottom:6px;min-height:18px}
+.bres b{color:var(--txt)}
+.arow{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.arow .lab{font-size:13px;color:var(--mut)}
+.arow .chip{flex:0 0 40px;padding:7px 0}
+.odds{margin-left:auto;font-size:13px;font-weight:700;padding:6px 10px;border-radius:9px;background:var(--panel2)}
+#news{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(14,19,27,.94);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.5;display:none;max-height:45%;overflow:auto}
+#news.on{display:block}
+#news b{color:var(--acc)}
+.cb{min-width:36px;height:26px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px}
+.stt{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 10px}
+.stt td,.stt th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
+.stt td:first-child,.stt th:first-child{text-align:left;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.stt th{color:var(--mut);font-weight:600}
 .vs{margin:0 8px;color:var(--mut)}
 .slider{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .slider .num{font-size:26px;font-weight:900;min-width:44px;text-align:center}
@@ -193,6 +220,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
     <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
     <div class="zoom"><button id="zIn">+</button><button id="zOut">−</button><button id="zFit">⤢</button></div>
     <div id="toast"></div>
+    <div id="news"></div>
   </div>
   <div id="panel"></div>
 </div>
@@ -280,6 +308,7 @@ const G = (() => {
     const syms = [0, 1, 2];
     s.deck = shuffle([...map.terrs.map((t, i) => ({ t: i, sym: syms[i % 3] })), { t: -1, sym: 3 }, { t: -1, sym: 3 }]);
     if (cfg.mode === 'missions') buildMissions(players).forEach((m, i) => players[i].mission = m);
+    snapHist(s);
     s.cur = s.first = rnd(n);
     if (s.setupLeft.some(x => x > 0)) beginSetup(s);
     else beginTurn(s);
@@ -304,7 +333,42 @@ const G = (() => {
     return { ok: true, started: true };
   }
 
-  function log(s, msg) { s.log.push(msg); if (s.log.length > 80) s.log.shift(); }
+  function log(s, msg) { s.log.push(msg); s.logN = (s.logN || 0) + 1; if (s.log.length > 80) s.log.shift(); }
+  // ---------- Statistik ----------
+  function stats(s) {
+    if (!s.stats) s.stats = { p: s.players.map(() => ({ conq: 0, lostT: 0, kills: 0, losses: 0, rolls: 0, pips: 0, maxT: 0 })), hist: [] };
+    return s.stats;
+  }
+  function snapHist(s) {
+    const st = stats(s), c = s.players.map((p, i) => owned(s, i).length);
+    c.forEach((n, i) => st.p[i].maxT = Math.max(st.p[i].maxT, n));
+    st.hist.push(c);
+  }
+  // ---------- Siegchance (Blitz, immer maximale Würfel) ----------
+  const ROUND = {};
+  (function () {
+    for (let a = 1; a <= 3; a++) for (let d = 1; d <= 2; d++) {
+      const out = {}; let tot = 0;
+      const rec = (A, D) => {
+        if (A.length < a) { for (let f = 1; f <= 6; f++) rec([...A, f], D); return; }
+        if (D.length < d) { for (let f = 1; f <= 6; f++) rec(A, [...D, f]); return; }
+        const sa = [...A].sort((x, y) => y - x), sd = [...D].sort((x, y) => y - x);
+        let al = 0, dl = 0;
+        for (let i = 0; i < Math.min(a, d); i++) sa[i] > sd[i] ? dl++ : al++;
+        const k = al + ',' + dl; out[k] = (out[k] || 0) + 1; tot++;
+      };
+      rec([], []);
+      ROUND[a + '' + d] = Object.entries(out).map(([k, v]) => [...k.split(',').map(Number), v / tot]);
+    }
+  })();
+  const memo = {};
+  function winProb(att, def) { // att = Angreifer-Armeen, die würfeln dürfen (Armeen-1)
+    if (def <= 0) return 1; if (att <= 0) return 0;
+    const key = att + ':' + def; if (key in memo) return memo[key];
+    const r = ROUND[Math.min(3, att) + '' + Math.min(2, def)];
+    let p = 0; for (const [al, dl, pr] of r) p += pr * winProb(att - al, def - dl);
+    return memo[key] = p;
+  }
   const owned = (s, p) => s.owner.reduce((a, o, t) => (o === p && a.push(t), a), []);
   const ownsCont = (s, p, ci) => MAP.continents[ci].terrs.every(t => s.owner[t] === p);
 
@@ -379,15 +443,18 @@ const G = (() => {
     let aLoss = 0, dLoss = 0;
     for (let i = 0; i < Math.min(ad, dd); i++) { if (A[i] > D[i]) dLoss++; else aLoss++; }
     s.armies[from] -= aLoss; s.armies[to] -= dLoss;
+    const st = stats(s), pa = st.p[s.cur], pd = st.p[s.owner[to]];
+    pa.kills += dLoss; pa.losses += aLoss; pd.kills += aLoss; pd.losses += dLoss;
+    pa.rolls += A.length; pa.pips += A.reduce((x, y) => x + y, 0); pd.rolls += D.length; pd.pips += D.reduce((x, y) => x + y, 0);
     const res = { A, D, aLoss, dLoss, from, to, conquered: false };
     s.lastBattle = res;
     if (s.armies[to] <= 0) conquer(s, from, to, ad, res);
     return res;
   }
-  function blitz(s, from, to) {
-    let tot = { aLoss: 0, dLoss: 0, rounds: 0, conquered: false, from, to };
+  function blitz(s, from, to, dice) {
+    let tot = { aLoss: 0, dLoss: 0, rounds: 0, conquered: false, from, to, blitz: true };
     while (canAttack(s, from, to)) {
-      const r = attack(s, from, to, 3);
+      const r = attack(s, from, to, dice || 3);
       tot.aLoss += r.aLoss; tot.dLoss += r.dLoss; tot.rounds++; tot.A = r.A; tot.D = r.D;
       if (r.conquered) { tot.conquered = true; break; }
     }
@@ -396,6 +463,7 @@ const G = (() => {
   }
   function conquer(s, from, to, dice, res) {
     const def = s.owner[to];
+    stats(s).p[s.cur].conq++; stats(s).p[def].lostT++;
     s.owner[to] = s.cur; s.armies[to] = 0; s.conquered = true; res.conquered = true;
     const P = s.players[s.cur];
     log(s, `${P.name} erobert ${MAP.terrs[to].name}.`);
@@ -445,16 +513,16 @@ const G = (() => {
   function endTurn(s) {
     if (s.winner) return { ok: true };
     if (s.pending) return { err: 'Erst Armeen nachziehen.' };
-    const P = s.players[s.cur];
+    const P = s.players[s.cur], prev = s.cur;
     let drew = null;
     if (s.conquered && s.deck.length) { drew = s.deck.shift(); P.cards.push(drew); }
     checkWin(s, true);
     if (s.winner) return { ok: true };
     const n = s.players.length; let nx = s.cur;
     do { nx = (nx + 1) % n; } while (!s.players[nx].alive);
-    if (nx <= s.cur) s.turn++;
+    if (nx <= s.cur) { s.turn++; snapHist(s); }
     s.cur = nx; beginTurn(s);
-    return { ok: true, drew };
+    return { ok: true, drew, prev };
   }
 
   // ---------- Sieg ----------
@@ -483,7 +551,7 @@ const G = (() => {
       if (missionDone(s, s.cur)) win(s, s.cur);
     } else if (owned(s, s.cur).length === MAP.terrs.length) win(s, s.cur);
   }
-  function win(s, p) { s.winner = { p }; s.phase = 'over'; log(s, `🏆 ${s.players[p].name} gewinnt!`); }
+  function win(s, p) { snapHist(s); s.winner = { p }; s.phase = 'over'; log(s, `🏆 ${s.players[p].name} gewinnt!`); }
 
   // ================= KI =================
   function contScore(s, p) {
@@ -600,7 +668,7 @@ const G = (() => {
   }
 
   return {
-    useMap, newGame, endSetup, reinforceFor, tradeValue, validSet, findSet, mustTrade, trade, place, endReinforce,
+    useMap, newGame, endSetup, winProb, stats, reinforceFor, tradeValue, validSet, findSet, mustTrade, trade, place, endReinforce,
     canAttack, attack, blitz, moveIn, endAttack, backToAttack, connected, fortify, endTurn, aiStep,
     missionText, missionDone, owned, ownsCont, contOf: () => contOf, map: () => MAP,
   };
@@ -620,7 +688,7 @@ const THEMES = {
     band:{ river:['#6f9fc4','#d6e8f5'], forest:['#3f5f3a','#25402a'], field:['#cdbb84','#94824f'], mountain:['#8a7a66','#5a4c3c'], plain:['#c9b58a','#8b7650'], wall:['#8e8a95','#55515e'] },
     cross:'#fff3cf', crossCase:'#3a2648', banner:'#5a1e24', bannerTxt:'#f5d98a' },
 };
-const COLORS = [ ['#e04848','Rot'], ['#2747b8','Blau'], ['#3fb05e','Grün'], ['#e8b830','Gelb'], ['#9a5cd0','Lila'], ['#ee7d2b','Orange'] ];
+const COLORS = [ ['#e04848','Rot'], ['#2747b8','Blau'], ['#e8b830','Gelb'], ['#9a5cd0','Lila'], ['#13a6a0','Türkis'], ['#ee7d2b','Orange'] ];
 const SYM = ['⚔️','🐎','🏰','🃏'];
 const SYMN = ['Krieger','Reiter','Festung','Joker'];
 const CONT_TINT = ['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#42d4f4','#f032e6','#bfef45'];
@@ -694,10 +762,11 @@ $('sGo').onclick=()=>{
 
 // =============== SPIEL ===============
 let S=null, META=null, MAP=null, TH=null;
-const UI = { sel:null, tgt:null, amt:1, moveN:0, busy:false, speed:1, handover:false, classic: !!store.get('couchsturm.classic'), noBorders: !!store.get('couchsturm.noBorders') };
+const UI = { speed0:null, sel:null, tgt:null, amt:1, moveN:0, busy:false, speed:store.get('couchsturm.speed')||1, handover:false, classic: !!store.get('couchsturm.classic'), noBorders: !!store.get('couchsturm.noBorders') };
 function humans(){ return S.players.filter(p=>!p.ai); }
 function curP(){ return S.players[S.cur]; }
 function save(){ if (NET){ netPush(); return; } store.set(SAVE_KEY, { s:S, seen:META.seen, lastSeenLog:META.lastSeenLog, logBase:META.logBase }); }
+function meIdxSafe(){ try{ return meIdx(); }catch(e){ return -1; } }
 function meIdx(){ if (NET) return NET.seat; const P=curP(); if(!P.ai) return S.cur; const h=humans(); return h.length===1?S.players.indexOf(h[0]):-1; }
 
 function loadGame(sv){ startGame({ s:sv.s, seen:sv.seen||{}, lastSeenLog:sv.lastSeenLog||{}, logBase:sv.logBase||0 }); }
@@ -792,6 +861,7 @@ function commitVB(){ if(!gest) return; gest=null; svg.style.transform=''; svg.st
 let lblEls=[];
 function applyVB(){
   svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  UI.lastScale=sc();
   const s=sc(), k=Math.max(1, 11/(14*s));
   bdgEls.forEach(g=>g.setAttribute('transform',`translate(${g._x},${g._y}) scale(${k})`));
   const kb=Math.max(1, 9/(12*s));
@@ -858,7 +928,12 @@ function zoomAt(px,py,f,live){
   $('zIn').onclick=()=>{ const r=wrapRect(); zoomAt(r.left+r.width/2,r.top+r.height/2,1.5); };
   $('zOut').onclick=()=>{ const r=wrapRect(); zoomAt(r.left+r.width/2,r.top+r.height/2,1/1.5); };
   $('zFit').onclick=fit;
-  addEventListener('resize',()=>{ if(S) fit(); });
+  let lastW=0;
+  new ResizeObserver(()=>{
+    if(!S || !svg) return; const r=wrapRect(); if(!r.width||!r.height) return;
+    if (Math.abs(r.width-lastW)>2 || !UI.lastScale){ lastW=r.width; fit(); return; }
+    commitVB(); const s=UI.lastScale; vb.w=r.width/s; vb.h=r.height/s; clampVB(); applyVB();
+  }).observe($('mapwrap'));
 })();
 
 // ---------- Darstellung ----------
@@ -895,13 +970,17 @@ function render(){
   renderPanel();
 }
 function tn(t){ return MAP.terrs[t].name; }
+const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function dieHTML(v,cls){ let h=''; for(let i=0;i<9;i++) h+=`<i class="${PIPS[v].includes(i)?'on':''}"></i>`; return `<div class="die ${cls}">${h}</div>`; }
 function diceHTML(r){
-  if(!r||!r.A) return '';
+  if(!r||!r.A) return '<div class="dice"></div><div class="bres"></div>';
   const n=Math.min(r.A.length,r.D.length);
-  const a=r.A.map((v,i)=>`<div class="die a ${i<n&&v<=r.D[i]?'lost':''}">${v}</div>`).join('');
-  const d=r.D.map((v,i)=>`<div class="die d ${i<n&&v>r.A[i]?'lost':''}">${v}</div>`).join('');
-  return `<div class="dice">${a}<span class="vs">vs</span>${d}</div>`;
+  const a=r.A.map((v,i)=>dieHTML(v,'a'+(i<n&&v<=r.D[i]?' lost':''))).join('');
+  const d=r.D.map((v,i)=>dieHTML(v,'d'+(i<n&&v>r.A[i]?' lost':''))).join('');
+  const res = r.blitz ? `⚡ ${r.rounds} Runde${r.rounds>1?'n':''} · du <b>−${r.aLoss}</b> · Gegner <b>−${r.dLoss}</b>` : `du <b>−${r.aLoss}</b> · Gegner <b>−${r.dLoss}</b>`;
+  return `<div class="dice">${a}<span class="vs">vs</span>${d}</div><div class="bres">${r.conquered?'🎉 <b>Erobert!</b> · ':''}${res}</div>`;
 }
+function rollingHTML(na,nd){ const R=()=>1+Math.floor(Math.random()*6); let a='',d=''; for(let i=0;i<na;i++) a+=dieHTML(R(),'a roll'); for(let i=0;i<nd;i++) d+=dieHTML(R(),'d roll'); return `<div class="dice">${a}<span class="vs">vs</span>${d}</div><div class="bres">🎲 …</div>`; }
 function renderPanel(){
   const P=curP(), pn=$('panel');
   if (S.phase==='over'){ pn.innerHTML=`<div class="ptxt">🏆 <b>${S.players[S.winner.p].name}</b> hat gewonnen!</div><div class="btns"><button class="btn pri" onclick="showWin()">Ergebnis</button><button class="btn" onclick="toMenu()">Hauptmenü</button></div>`; return; }
@@ -909,8 +988,9 @@ function renderPanel(){
     pn.innerHTML=`<div class="ptxt">⏳ Warte auf <b style="color:${P.color}">${P.name}</b> …</div><div class="hint">${({setup:'Aufstellung',reinforce:'verstärkt gerade',attack:'greift gerade an',fortify:'verschiebt gerade'})[S.phase]||''} · Raum ${NET.code}. Lass die Seite offen – sobald du dran bist, geht es hier weiter.</div>`; return;
   }
   if (P.ai){
-    pn.innerHTML=`<div class="ptxt">🤖 <b>${P.name}</b> ist am Zug…${NET&&!NET.host?' <span style="color:var(--mut);font-size:13px">(läuft auf dem Handy des Gastgebers)</span>':''}</div><div class="btns" style="${NET&&!NET.host?'display:none':''}"><button class="btn" id="spd">${UI.speed>1?'⏩ Schnell':'▶️ Normal'} – Tempo ändern</button></div>`;
-    $('spd').onclick=()=>{ UI.speed=UI.speed>1?1:3; renderPanel(); }; return;
+    pn.innerHTML=`<div class="ptxt">🤖 <b>${P.name}</b> ist am Zug…${NET&&!NET.host?' <span style="color:var(--mut);font-size:13px">(läuft auf dem Handy des Gastgebers)</span>':''}</div><div class="btns" style="${NET&&!NET.host?'display:none':''}"><button class="btn" id="spd">${UI.speed>1?'⏩ Schnell':'▶️ Normal'}</button><button class="btn pri" id="skp">⏭ Zug überspringen</button></div>`;
+    $('spd').onclick=()=>{ UI.speed=UI.speed>1?1:3; store.set('couchsturm.speed',UI.speed); renderPanel(); };
+    $('skp').onclick=skipAI; return;
   }
   if (UI.handover){ pn.innerHTML=''; return; }
   let h='';
@@ -926,11 +1006,11 @@ function renderPanel(){
   if (S.phase==='reinforce'){
     const must=G.mustTrade(S);
     h+=`<div class="ptxt">${S.returnToAttack?'Pflichttausch! ':''}Setze noch <b>${S.reinforce}</b> Armee${S.reinforce===1?'':'n'} – tippe auf deine Gebiete.${must?' <b>Du hast 5+ Karten – tausche zuerst.</b>':''}</div>`;
-    h+=`<div class="chips">${[1,3,5,0].map(n=>`<button class="chip ${UI.amt===n?'on':''}" data-n="${n}">${n||'Alle'}</button>`).join('')}</div>`;
+    h+=`<div class="chips">${[1,3,5,0].map(n=>`<button class="chip ${UI.amt===n?'on':''}" data-n="${n}">${n||'Alle'}</button>`).join('')}<button class="chip" id="pUndo" style="flex:0 0 52px" ${undoList().length?'':'disabled'} title="Rückgängig">↶</button></div>`;
     h+=`<div class="btns"><button class="btn" id="pCards">🃏 Karten (${P.cards.length})</button><button class="btn pri" id="pNext" ${S.reinforce>0||must?'disabled':''}>${S.returnToAttack?'Weiter angreifen':'Zum Angriff'} ▶</button></div>`;
     pn.innerHTML=h;
     pn.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{ UI.amt=+c.dataset.n; renderPanel(); });
-    $('pCards').onclick=openCards;
+    $('pCards').onclick=openCards; $('pUndo').onclick=doUndo;
     $('pNext').onclick=()=>{ const r=S.returnToAttack?G.backToAttack(S):G.endReinforce(S); if(r.err) return toast(r.err); UI.sel=UI.tgt=null; save(); render(); };
     return;
   }
@@ -947,11 +1027,15 @@ function renderPanel(){
     }
     if (UI.sel!==null && UI.tgt!==null){
       const lb=S.lastBattle && S.lastBattle.from===UI.sel && S.lastBattle.to===UI.tgt ? S.lastBattle : null;
-      h+=`<div class="ptxt"><b>${tn(UI.sel)}</b> (${S.armies[UI.sel]}) ⚔️ <b>${tn(UI.tgt)}</b> (${S.armies[UI.tgt]}) <span style="color:var(--mut)">· ${S.players[S.owner[UI.tgt]].name}</span></div>`;
-      h+= lb ? diceHTML(lb) : '';
-      const can=G.canAttack(S,UI.sel,UI.tgt);
+      h+=`<div class="ptxt"><b>${tn(UI.sel)}</b> (${S.armies[UI.sel]}) ⚔️ <b>${tn(UI.tgt)}</b> (${S.armies[UI.tgt]}) <span style="color:var(--mut)">· ${S.owner[UI.tgt]===S.cur?'🎉 erobert':esc(S.players[S.owner[UI.tgt]].name)}</span></div>`;
+      h+= UI.rolling ? rollingHTML(UI.rolling[0],UI.rolling[1]) : diceHTML(lb);
+      const can=G.canAttack(S,UI.sel,UI.tgt) && !UI.rolling;
+      const maxD=Math.max(1,Math.min(3,S.armies[UI.sel]-1)); const nd=Math.min(UI.dice||3,maxD);
+      const odds=Math.round(G.winProb(S.armies[UI.sel]-1,S.armies[UI.tgt])*100);
+      h+=`<div class="arow"><span class="lab">Würfel</span>${[1,2,3].map(n=>`<button class="chip ${n===nd?'on':''}" data-d="${n}" ${n>maxD||!can?'disabled':''}>${n}</button>`).join('')}<span class="odds" title="Siegchance, wenn du bis zum Ende angreifst">Sieg ${odds} %</span></div>`;
       h+=`<div class="btns"><button class="btn red" id="aRoll" ${can?'':'disabled'}>🎲 Würfeln</button><button class="btn pri" id="aBlitz" ${can?'':'disabled'}>⚡ Blitz</button><button class="btn" id="aX" style="flex:0 0 56px">✕</button></div>`;
       pn.innerHTML=h;
+      pn.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ UI.dice=+b.dataset.d; renderPanel(); });
       $('aRoll').onclick=()=>doAttack(false); $('aBlitz').onclick=()=>doAttack(true);
       $('aX').onclick=()=>{ UI.tgt=null; render(); };
       return;
@@ -996,16 +1080,36 @@ function bindSlider(min,max,get,set){
   document.querySelectorAll('.quick .chip').forEach(b=>b.onclick=()=>put(b.dataset.q==='min'?min:b.dataset.q==='max'?max:Math.round((min+max)/2)));
   show();
 }
+function undoList(){ const k=S.turn+':'+S.cur+':'+S.phase+':'+(S.trades||0); if(UI.undoKey!==k){ UI.undoKey=k; UI.undo=[]; } return UI.undo; }
+function doUndo(){ const u=undoList().pop(); if(!u) return; if(S.owner[u.t]!==S.cur || S.armies[u.t]-u.n<1) return; S.armies[u.t]-=u.n; S.reinforce+=u.n; save(); render(); toast(`↶ ${u.n} von ${tn(u.t)} zurückgenommen`); }
 function doAttack(bl){
+  if (UI.rolling) return;
   const from=UI.sel,to=UI.tgt; const def=S.owner[to];
-  const r = bl ? G.blitz(S,from,to) : G.attack(S,from,to,3);
+  const maxD=Math.max(1,Math.min(3,S.armies[from]-1)); const nd=Math.min(UI.dice||3,maxD);
+  const before=[S.armies[from],S.armies[to]];
+  const r = bl ? G.blitz(S,from,to,nd) : G.attack(S,from,to,nd);
   if (r.err) return toast(r.err);
-  terrEls[to].classList.remove('flash'); void terrEls[to].getBoundingClientRect(); terrEls[to].classList.add('flash');
-  if (bl) toast(`Blitz: du verlierst ${r.aLoss}, Gegner verliert ${r.dLoss}`+(r.conquered?' – erobert!':''));
-  if (r.conquered){ UI.moveN=S.pending.max; if (r.eliminated!==undefined) toast(`☠️ ${S.players[def].name} ist raus!`); }
-  else if (!G.canAttack(S,from,to)) { if(S.armies[from]<2) UI.sel=null; UI.tgt=null; if(!bl) toast(`Würfel: ${r.A.join('-')} gegen ${r.D.join('-')}`); }
-  save(); render();
-  if (S.phase==='over') showWin();
+  const pend=S.pending; S.pending=null; const af=S.armies[from], at=S.armies[to], ownNow=S.owner[to];
+  S.armies[from]=before[0]; S.armies[to]=before[1]; S.owner[to]=def;
+  UI.rolling=[r.A.length, r.D.length]; renderPanel();
+  try{ navigator.vibrate&&navigator.vibrate(30); }catch(e){}
+  let ticks=0; const iv=setInterval(()=>{ if(++ticks>8) return; const d=document.querySelector('#panel .dice'); if(d){ const t2=document.createElement('div'); t2.innerHTML=rollingHTML(UI.rolling[0],UI.rolling[1]); d.replaceWith(t2.firstChild); } },75);
+  setTimeout(()=>{
+    clearInterval(iv); UI.rolling=null;
+    S.armies[from]=af; S.armies[to]=at; S.owner[to]=ownNow; S.pending=pend;
+    save(); // erst nach der Animation speichern/senden (Zustand ist wieder vollständig)
+    [from,to].forEach(t=>{ const e=terrEls[t]; e.classList.remove('flash'); void e.getBoundingClientRect(); e.classList.add('flash'); });
+    if (r.conquered){
+      UI.moveN=S.pending?S.pending.max:0; if (r.eliminated!==undefined) toast(`☠️ ${S.players[def].name} ist raus!`);
+      // Würfel kurz zeigen, dann Nachzieh-Dialog
+      const keep=S.pending; S.pending=null; render(); S.pending=keep;
+      setTimeout(()=>{ render(); if (S.phase==='over') showWin(); }, 900);
+      return;
+    }
+    if (!G.canAttack(S,from,to) && S.armies[from]<2){ render(); setTimeout(()=>{ if(UI.sel===from){ UI.sel=null; UI.tgt=null; render(); } },1200); return; }
+    render();
+    if (S.phase==='over') showWin();
+  }, bl?950:700);
 }
 function onTap(t){
   if (!S || S.phase==='over' || curP().ai || UI.handover) return;
@@ -1016,6 +1120,7 @@ function onTap(t){
     if (S.phase==='reinforce' && G.mustTrade(S)) { openCards(); return; }
     const n = UI.amt===0 ? S.reinforce : UI.amt;
     const r=G.place(S,t,n); if(r.err) return toast(r.err);
+    undoList().push({t,n:r.n});
     terrEls[t].classList.remove('flash'); void terrEls[t].getBoundingClientRect(); terrEls[t].classList.add('flash');
     save(); render(); return;
   }
@@ -1047,7 +1152,17 @@ let toastT=null;
 function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),2200); }
 
 // ---------- Zugwechsel / KI ----------
+function newsSeen(seat){ META.newsN=META.newsN||{}; META.newsN[seat]=S.logN||0; }
+function showNews(seat){
+  META.newsN=META.newsN||{}; const last=META.newsN[seat]; const n=(S.logN||0)-(last??(S.logN||0));
+  if (n<=0) return; const lines=S.log.slice(-Math.min(n,S.log.length)).filter(l=>!/verschiebt/.test(l)).slice(-8);
+  if (!lines.length) return;
+  const nw=$('news'); nw.innerHTML=`<b>Seit deinem letzten Zug</b><br>${lines.map(esc).join('<br>')}<div style="color:var(--mut);margin-top:4px">Antippen zum Schließen</div>`;
+  nw.classList.add('on'); nw.onclick=()=>nw.classList.remove('on');
+  clearTimeout(UI.newsT); UI.newsT=setTimeout(()=>nw.classList.remove('on'),9000);
+}
 function afterTurnEnd(r){
+  newsSeen(r&&r.prev!==undefined?r.prev:meIdxSafe());
   UI.sel=UI.tgt=null;
   save(); render();
   if (S.phase==='over') return showWin();
@@ -1067,12 +1182,19 @@ function turnStart(first){
   const many = humans().length>1;
   const needMission = S.mode==='missions' && !META.seen[S.cur];
   if (many || needMission || first) showHandover(many, needMission, first);
-  else render();
+  else { render(); showNews(S.cur); }
 }
 let aiTimer=null;
+function skipAI(){
+  clearTimeout(aiTimer); const who=S.cur; let n=0;
+  while (S.phase!=='over' && curP().ai && S.cur===who && n++<800) G.aiStep(S);
+  save(); render();
+  if (S.phase==='over'){ showWin(); return; }
+  if (curP().ai) scheduleAI(); else if (!NET) turnStart(false); else render();
+}
 function scheduleAI(){
   clearTimeout(aiTimer);
-  const base = 750/UI.speed;
+  const base = 480/UI.speed;
   aiTimer=setTimeout(()=>{
     if (!S || !curP().ai || S.phase==='over' || (NET && !NET.host)) return;
     const r=G.aiStep(S);
@@ -1146,12 +1268,13 @@ $('bCards').onclick=openCards;
 
 function openMenu(tab){
   tab=tab||'players';
-  const tabs=[['players','Spieler'],['conts','Kontinente'],['log','Verlauf'],['rules','Regeln']];
+  const tabs=[['players','Spieler'],['conts','Kontinente'],['stats','Statistik'],['log','Verlauf'],['rules','Regeln']];
   let body='';
   if (tab==='players') body=`<div class="list">${S.players.map((p,i)=>{ const n=G.owned(S,i); const a=n.reduce((x,t)=>x+S.armies[t],0);
       return `<div class="li"><div class="dot" style="background:${p.color};width:22px;height:22px"></div><div class="grow"><b>${p.name}</b>${p.ai?' 🤖':''}${p.alive?'':' ☠️'}<br><span style="color:var(--mut)">${n.length} Gebiete · ${a} Armeen · ${p.cards.length} Karten · +${p.alive?G.reinforceFor(S,i):0}/Zug</span></div></div>`; }).join('')}</div>`;
   if (tab==='conts') body=`<div class="list">${MAP.continents.map((c,ci)=>{ const own=S.players.findIndex((p,i)=>G.ownsCont(S,i,ci));
-      return `<div class="li" data-ci="${ci}"><div class="dot" style="background:${CONT_TINT[ci]};width:16px;height:16px"></div><div class="grow"><b>${c.name}</b><br><span style="color:var(--mut)">${c.terrs.length} Gebiete · Bonus +${c.bonus}</span></div>${own>=0?`<div class="dot" style="background:${S.players[own].color};width:20px;height:20px" title="${S.players[own].name}"></div>`:''}</div>`; }).join('')}</div><div class="hint">Tippe eine Region, um sie auf der Karte zu sehen.</div>`;
+      return `<div class="li" data-ci="${ci}"><div class="cb">+${c.bonus}</div><div class="grow"><b>${c.name}</b><br><span style="color:var(--mut)">${c.terrs.length} Gebiete · ${c.entries||'?'} Zugänge</span></div>${own>=0?`<div class="dot" style="background:${S.players[own].color};width:20px;height:20px" title="${S.players[own].name}"></div>`:''}</div>`; }).join('')}</div><div class="hint">Tippe eine Region, um sie auf der Karte zu sehen.</div>`;
+  if (tab==='stats') body=statsHTML();
   if (tab==='log') body=`<div class="log">${S.log.slice().reverse().join('<br>')}</div>`;
   if (tab==='rules') body=`<div class="log" style="color:var(--txt);max-height:50vh">
     <b>Start:</b> Auf jedem Gebiet steht 1 Armee, der Startspieler wird ausgewürfelt.<br>
@@ -1175,10 +1298,20 @@ function openMenu(tab){
 }
 $('bMenu').onclick=()=>openMenu();
 function toMenu(){ clearTimeout(aiTimer); closeOv(); UI.handover=false; S=null; netLeave(); show('start'); refreshStart(); }
+function statsHTML(){
+  const st=G.stats(S), P=S.players, H=st.hist.length?st.hist:[P.map((p,i)=>G.owned(S,i).length)];
+  const T=MAP.terrs.length, W=320, Hh=130, n=Math.max(2,H.length);
+  const lines=P.map((p,i)=>`<polyline fill="none" stroke="${p.color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${H.map((h,k)=>`${(k/(n-1)*W).toFixed(1)},${(Hh-h[i]/T*Hh).toFixed(1)}`).join(' ')}"/>`).join('');
+  const chart=`<svg viewBox="-4 -4 ${W+8} ${Hh+8}" style="width:100%;height:140px;background:var(--panel2);border-radius:10px">${[.25,.5,.75].map(f=>`<line x1="0" x2="${W}" y1="${Hh*f}" y2="${Hh*f}" stroke="#ffffff14"/>`).join('')}${lines}</svg><div class="hint" style="margin:2px 0 10px">Gebiete pro Runde</div>`;
+  const avg=p=>p.rolls?(p.pips/p.rolls).toFixed(2):'–';
+  const rows=P.map((p,i)=>{ const s=st.p[i]||{}; return `<tr><td><span class="dot" style="display:inline-block;vertical-align:middle;width:12px;height:12px;background:${p.color};margin-right:6px"></span>${esc(p.name)}</td><td>${s.conq||0}</td><td>${s.lostT||0}</td><td>${s.kills||0}</td><td>${s.losses||0}</td><td>${avg(s)}</td></tr>`; }).join('');
+  return chart+`<table class="stt"><tr><th></th><th>erobert</th><th>verloren</th><th>besiegt</th><th>Verluste</th><th>Ø Würfel</th></tr>${rows}</table><div class="hint">„besiegt“ = gegnerische Armeen ausgeschaltet · Ø Würfel: 3,50 ist Durchschnitt – höher = Würfelglück</div>`;
+}
 function showWin(){
   const w=S.players[S.winner.p];
   openOv(`<div class="hand"><div style="font-size:54px">🏆</div><div class="dot" style="background:${w.color}"></div><div class="nm">${w.name} gewinnt!</div>
     <div style="color:var(--mut);margin:6px 0 12px">nach ${S.turn} Runden</div>
+    <div style="text-align:left">${statsHTML()}</div>
     ${S.mode==='missions'?`<div class="list" style="text-align:left">${S.players.map(p=>`<div class="li"><div class="dot" style="background:${p.color};width:18px;height:18px"></div><div class="grow"><b>${p.name}</b><br><span style="color:var(--mut)">${G.missionText(S,p.mission)}</span></div></div>`).join('')}</div>`:''}
     <div class="btns" style="margin-top:14px"><button class="btn" onclick="closeOv()">Karte ansehen</button><button class="btn pri" id="wNew">Neues Spiel</button></div></div>`, true);
   $('wNew').onclick=()=>{ if(NET){ toMenu(); return; } store.del(SAVE_KEY); closeOv(); S=null; show('setup'); renderSetup(); };
@@ -1347,7 +1480,8 @@ async function netPush() {
   if (pushing) { pushAgain = true; return; }
   pushing = true;
   try {
-    const ok = await netWrite({ meta: NET.meta, game: S });
+    const snap = JSON.parse(JSON.stringify(S)); // Momentaufnahme, bevor irgendetwas weiterläuft
+    const ok = await netWrite({ meta: NET.meta, game: snap });
     pushing = false;
     if (!ok) { toast('⚠️ Spielstand vom Server übernommen'); const r = await netFetch(NET.code); NET.v = 0; netIncoming(r); return; }
     NET.lastLog = S.log[S.log.length - 1];
@@ -1376,7 +1510,7 @@ function netIncoming(row) {
   if (lb && lb.to !== undefined && S.cur !== NET.seat) [lb.from, lb.to].forEach(t => { const e = terrEls[t]; if (e) { e.classList.remove('flash'); void e.getBoundingClientRect(); e.classList.add('flash'); } });
   render();
   if (S.phase === 'over') { if (prevPhase !== 'over') showWin(); return; }
-  if (S.cur === NET.seat && !wasMine) { setTimeout(() => toast('🎯 Du bist dran!'), 900); try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {} }
+  if (S.cur === NET.seat && !wasMine) { showNews(NET.seat); setTimeout(() => toast('🎯 Du bist dran!'), 900); try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {} }
   if (curP().ai && NET.host) scheduleAI();
 }
 
@@ -1388,6 +1522,7 @@ function renderOnlineList() {
   $('oList').querySelectorAll('[data-code]').forEach(el => el.onclick = () => netOpen(el.dataset.code));
 }
 function netBoot() {
+  if ('serviceWorker' in navigator && /github\.io$/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
   $('bOnline').onclick = () => {
     if (!onlinePossible()) {
       openOv(`<button class="x" onclick="closeOv()">✕</button><h3>Online spielen</h3><div class="hint" style="font-size:15px;line-height:1.5">Hier in der Claude-Vorschau ist keine Verbindung nach außen möglich. Das Online-Spiel läuft über die GitHub-Version:<br><br><a href="${PAGES_URL}" style="color:var(--acc);font-weight:700">${PAGES_URL}</a></div>`, true);
