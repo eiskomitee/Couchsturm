@@ -202,6 +202,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
     <button class="big pri" id="bNew">⚔ Neues Spiel</button>
     <button class="big" id="bCont" style="display:none">▶ Weiterspielen<span class="tiny" id="contInfo"></span></button>
     <button class="big" id="bOnline">🌐 Online spielen<span class="tiny">Jeder auf seinem eigenen Handy</span></button>
+    <button class="big" id="bInstall" style="display:none;padding:11px;font-size:15px">📲 Als App installieren</button>
   </div>
 </div>
 
@@ -1579,7 +1580,25 @@ function renderOnlineList() {
     `<div class="li" data-code="${esc(e.code)}" style="cursor:pointer"><div class="grow"><b style="letter-spacing:2px">${esc(e.code)}</b> · ${esc(e.map)}<br><span style="color:var(--mut)">${esc(e.names)}</span></div><span style="font-size:20px">▶</span></div>`).join('') + '</div>' : '';
   $('oList').querySelectorAll('[data-code]').forEach(el => el.onclick = () => netOpen(el.dataset.code));
 }
+// ---------- Als App installieren ----------
+let installEvt = null;
+function isStandalone() { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
+function installBoot() {
+  const b = $('bInstall');
+  if (isStandalone() || !/github\.io$/.test(location.hostname)) return;
+  b.style.display = '';
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+  addEventListener('appinstalled', () => { b.style.display = 'none'; toast2('Installiert ✓ – du findest Couchsturm jetzt auf dem Homebildschirm.'); });
+  b.onclick = async () => {
+    if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; if (r.outcome === 'accepted') b.style.display = 'none'; return; }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    openOv(`<button class="x" onclick="closeOv()">✕</button><h3>📲 Als App installieren</h3><div style="font-size:15px;line-height:1.6">${ios
+      ? '1. Unten in Safari auf <b>Teilen</b> tippen (Quadrat mit Pfeil nach oben)<br>2. <b>„Zum Home-Bildschirm“</b> wählen<br>3. Oben rechts <b>„Hinzufügen“</b><br><br><span style="color:var(--mut)">Wichtig: Das klappt nur in Safari, nicht in Chrome oder in der WhatsApp-Vorschau.</span>'
+      : '1. Oben rechts im Browser auf <b>⋮</b> (drei Punkte) tippen<br>2. <b>„App installieren“</b> oder <b>„Zum Startbildschirm hinzufügen“</b> wählen<br>3. Bestätigen'}<br><br>Danach startet Couchsturm wie eine App – mit eigenem Symbol und ohne Browserleiste.</div>`, true);
+  };
+}
 function netBoot() {
+  installBoot();
   if ('serviceWorker' in navigator && /github\.io$/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
   $('bOnline').onclick = () => {
     if (!onlinePossible()) {
