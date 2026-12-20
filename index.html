@@ -323,7 +323,8 @@ const G = (() => {
       case 'conts': return `Erobere die Regionen ${C[m.conts[0]].name} und ${C[m.conts[1]].name}` + (m.plus ? ' – plus eine weitere komplette Region deiner Wahl.' : '.');
       case 'terr': return `Besetze ${m.n} Gebiete.`;
       case 'terr2': return `Besetze ${m.n} Gebiete mit jeweils mindestens 2 Armeen.`;
-      case 'kill': return `Vernichte ${s.players[m.target].name}. (Wird ${s.players[m.target].name} von jemand anderem vernichtet, musst du stattdessen ${killAlt()} Gebiete besetzen.)`;
+      case 'kill': { const T = s.players[m.target], nm = T.name + (T.colorName ? ` (${T.colorName})` : '');
+        return `Vernichte ${nm}. (Wird ${T.name} von jemand anderem vernichtet, musst du stattdessen ${killAlt()} Gebiete besetzen.)`; }
     }
   }
 
@@ -331,7 +332,7 @@ const G = (() => {
   function newGame(map, cfg) {
     useMap(map);
     const n = cfg.players.length;
-    const players = cfg.players.map(p => ({ name: p.name, color: p.color, ai: !!p.ai, alive: true, cards: [], killedBy: null }));
+    const players = cfg.players.map(p => ({ name: p.name, color: p.color, colorName: p.colorName || '', ai: !!p.ai, alive: true, cards: [], killedBy: null }));
     const s = {
       v: 1, mapId: map.id, mode: cfg.mode, players, cur: 0, turn: 1,
       owner: [], armies: [], phase: 'reinforce', reinforce: 0, conquered: false,
@@ -791,26 +792,30 @@ function renderSetup(){
   $('players').querySelectorAll('[data-act]').forEach(el=>el.onclick=()=>{
     const i=+el.dataset.i, p=cfg.players[i];
     if (el.dataset.act==='rm') cfg.players.splice(i,1);
-    if (el.dataset.act==='kind') { p.ai=!p.ai; if (p.ai && /^Spieler/.test(p.name)) p.name = 'Computer '+(cfg.players.filter(q=>q.ai).length); else if(!p.ai && /^Computer/.test(p.name)) p.name='Spieler '+(i+1); }
+    if (el.dataset.act==='kind') { p.ai=!p.ai; if (p.ai && /^Spieler \d+$/.test(p.name.trim())) p.name = freeName('Computer',p); else if(!p.ai && /^Computer \d+$/.test(p.name.trim())) p.name=freeName('Spieler',p); }
     if (el.dataset.act==='col') { const used=cfg.players.map(q=>q.c); let c=p.c; do{ c=(c+1)%6; }while(used.includes(c)&&c!==p.c); p.c=c; }
     renderSetup();
   });
   $('addH').disabled = $('addC').disabled = cfg.players.length>=6;
 }
+function freeName(base, skip){ for(let n=1;n<=9;n++){ const nm=base+' '+n; if(!cfg.players.some(q=>q!==skip && q.name.trim()===nm)) return nm; } return base; }
+function dedupeNames(){ // gleiche Namen eindeutig machen (z. B. „Anna“ → „Anna 2“)
+  const seen={}; cfg.players.forEach((p,i)=>{ p.name=(p.name||'').trim()||(p.ai?'Computer':'Spieler'); let nm=p.name, k=2; while(seen[nm]) nm=p.name+' '+(k++); seen[nm]=1; p.name=nm; });
+}
 function addPlayer(ai){
   if (cfg.players.length>=6) return;
   const used=cfg.players.map(q=>q.c); const c=[0,1,2,3,4,5].find(x=>!used.includes(x));
-  cfg.players.push({ name: ai ? 'Computer '+(cfg.players.filter(q=>q.ai).length+1) : 'Spieler '+(cfg.players.length+1), ai, c });
+  cfg.players.push({ name: freeName(ai?'Computer':'Spieler'), ai, c });
   renderSetup();
 }
 $('addH').onclick=()=>addPlayer(false); $('addC').onclick=()=>addPlayer(true);
 $('sBack').onclick=()=>{ show('start'); refreshStart(); };
 $('sGo').onclick=()=>{
-  cfg.players.forEach((p,i)=>{ p.name=(p.name||'').trim()||('Spieler '+(i+1)); });
+  cfg.players.forEach((p,i)=>{ p.name=(p.name||'').trim()||('Spieler '+(i+1)); }); dedupeNames();
   store.set(CFG_KEY,cfg);
   if (cfg.online){ if(!cfg.players.some(p=>!p.ai)) return toast2('Mindestens ein Mensch muss mitspielen.'); netCreate().catch(e=>toast2('Online nicht erreichbar: '+e.message)); return; }
   const map = MAPS.find(m=>m.id===cfg.map);
-  const s = G.newGame(map, { mode:cfg.mode, setup:cfg.setup||'classic', players: cfg.players.map(p=>({ name:p.name, ai:p.ai, color:COLORS[p.c][0] })) });
+  const s = G.newGame(map, { mode:cfg.mode, setup:cfg.setup||'classic', players: cfg.players.map(p=>({ name:p.name, ai:p.ai, color:COLORS[p.c][0], colorName:COLORS[p.c][1] })) });
   startGame({ s, seen:{} , lastSeenLog:{} });
 };
 
@@ -1519,7 +1524,7 @@ async function netStart() {
   const M = NET.meta;
   if (M.seats.some(s => !s.ai && !s.client)) return toast2('Es fehlen noch Mitspieler.');
   const map = MAPS.find(x => x.id === M.map);
-  const s = G.newGame(map, { mode: M.mode, setup: M.setup || 'classic', players: M.seats.map(p => ({ name: p.name, ai: p.ai, color: COLORS[p.c][0] })) });
+  const s = G.newGame(map, { mode: M.mode, setup: M.setup || 'classic', players: M.seats.map(p => ({ name: p.name, ai: p.ai, color: COLORS[p.c][0], colorName: COLORS[p.c][1] })) });
   const meta = { ...M, started: true };
   try {
     const ok = await netWrite({ meta, game: s });
