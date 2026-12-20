@@ -1444,7 +1444,8 @@ function setupTitle() {
 }
 async function netCreate() {
   const seats = cfg.players.map(p => ({ name: p.name, c: p.c, ai: !!p.ai, client: null }));
-  seats[seats.findIndex(s => !s.ai)].client = CLIENT;
+  const hs = seats.findIndex(s => !s.ai); seats[hs].client = CLIENT;
+  if (!/^Spieler \d+$/.test(seats[hs].name)) store.set('cs.myname', seats[hs].name);
   const meta = { map: cfg.map, mode: cfg.mode, setup: cfg.setup || 'classic', host: CLIENT, seats, started: false };
   const c = await sb();
   for (let i = 0; i < 6; i++) {
@@ -1497,26 +1498,56 @@ function renderLobby() {
   $('lSeats').innerHTML = M.seats.map((s, i) => {
     let st;
     if (s.ai) st = '<span style="color:var(--mut)">🤖 Computer</span>';
-    else if (s.client === CLIENT) st = '<b style="color:var(--acc)">Du</b>';
+    else if (s.client === CLIENT) st = '<button class="btn" data-rename="1" style="flex:none;min-width:0;padding:8px 12px;font-size:14px">✏️ Name</button>';
     else if (s.client) st = '✅ dabei';
     else st = mine < 0 ? `<button class="btn pri" data-claim="${i}" style="flex:none;min-width:0;padding:9px 12px">Platz nehmen</button>` : '<span style="color:var(--mut)">wartet …</span>';
-    return `<div class="li"><div class="dot" style="background:${COLORS[s.c][0]};width:24px;height:24px"></div><div class="grow"><b>${esc(s.name)}</b></div>${st}</div>`;
+    return `<div class="li" ${s.client === CLIENT ? 'style="box-shadow:inset 0 0 0 2px var(--acc)"' : ''}><div class="dot" style="background:${COLORS[s.c][0]};width:24px;height:24px"></div><div class="grow"><b>${esc(s.name)}</b>${s.client === CLIENT ? ' <span style="color:var(--acc);font-size:13px">(du)</span>' : ''}</div>${st}</div>`;
   }).join('');
   $('lSeats').querySelectorAll('[data-claim]').forEach(b => b.onclick = () => claimSeat(+b.dataset.claim));
+  $('lSeats').querySelectorAll('[data-rename]').forEach(b => b.onclick = askName);
   const open = M.seats.filter(s => !s.ai && !s.client).length;
   $('lStart').style.display = NET.host ? '' : 'none';
   $('lStart').disabled = open > 0;
   $('lHint').textContent = NET.host
     ? (open ? `Noch ${open} Platz${open > 1 ? 'e' : ''} frei – schick deinen Mitspielern den Link oder den Code.` : 'Alle sind da – du kannst starten!')
-    : (mine < 0 ? (open ? 'Wähle deinen Platz.' : 'Alle Plätze sind schon belegt.') : 'Warte, bis der Gastgeber das Spiel startet …');
+    : (mine < 0 ? (open ? 'Wähle deinen Platz – deinen Namen kannst du danach ändern.' : 'Alle Plätze sind schon belegt.') : 'Warte, bis der Gastgeber das Spiel startet … Über „✏️ Name“ kannst du deinen Namen ändern.');
+}
+function uniqueSeatName(meta, i, nm) {
+  nm = (nm || '').trim().slice(0, 14) || meta.seats[i].name;
+  let out = nm, k = 2;
+  while (meta.seats.some((s, j) => j !== i && s.name === out)) out = nm + ' ' + (k++);
+  return out;
+}
+function askName() {
+  const cur = NET.meta.seats[NET.seat].name;
+  openOv(`<button class="x" onclick="closeOv()">✕</button><h3>Dein Name</h3>
+    <input id="nmIn" maxlength="14" value="${esc(cur)}" style="width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:14px;font:inherit;font-size:18px">
+    <div class="btns" style="margin-top:12px"><button class="btn pri" id="nmOk">Speichern</button></div>`, true);
+  const inp = $('nmIn'); setTimeout(() => { inp.focus(); inp.select(); }, 50);
+  const go = () => { const v = inp.value.trim(); closeOv(); if (v) setMyName(v); };
+  $('nmOk').onclick = go; inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+}
+async function setMyName(nm) {
+  if (NET.seat < 0 || NET.meta.started) return;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const meta = JSON.parse(JSON.stringify(NET.meta));
+    meta.seats[NET.seat].name = uniqueSeatName(meta, NET.seat, nm);
+    try {
+      const ok = await netWrite({ meta, game: null });
+      if (ok) { NET.meta = meta; store.set('cs.myname', nm); renderLobby(); return; }
+      const r = await netFetch(NET.code); NET.v = 0; netIncoming(r);
+    } catch (e) { toast2('Fehler: ' + e.message); return; }
+  }
 }
 async function claimSeat(i) {
   const meta = JSON.parse(JSON.stringify(NET.meta));
   if (meta.seats[i].client || meta.seats[i].ai) return renderLobby();
   meta.seats[i].client = CLIENT;
+  const my = store.get('cs.myname');
+  if (my && /^Spieler \d+$/.test(meta.seats[i].name)) meta.seats[i].name = uniqueSeatName(meta, i, my);
   try {
     const ok = await netWrite({ meta, game: null });
-    if (ok) { NET.meta = meta; NET.seat = i; renderLobby(); }
+    if (ok) { NET.meta = meta; NET.seat = i; renderLobby(); if (!my) setTimeout(askName, 300); }
     else { toast2('Jemand war schneller – bitte nochmal wählen.'); const r = await netFetch(NET.code); NET.v = 0; netIncoming(r); }
   } catch (e) { toast2('Fehler: ' + e.message); }
 }
