@@ -1151,8 +1151,8 @@ function renderPanel(){
       const tg=MAP.terrs[UI.sel].adj.filter(w=>S.owner[w]!==S.cur);
       h+=`<div class="ptxt"><b>${tn(UI.sel)}</b> (${S.armies[UI.sel]}) greift an: ${tg.length?tg.map(w=>{ const x=crossLabel(UI.sel,w); return `<span style="white-space:nowrap">${tn(w)}${x?` <span style="color:var(--acc)">⇄ ${x}</span>`:''}</span>`; }).join(', '):'<span style="color:var(--mut)">keine Gegner in Reichweite</span>'}</div>`;
     } else h+=`<div class="ptxt">Tippe ein eigenes Gebiet (mind. 2 Armeen) und dann ein Nachbargebiet zum Angreifen.</div>`;
-    h+=`<div class="btns"><button class="btn pri" id="aEnd">Angriff beenden ▶</button></div>`;
-    pn.innerHTML=h; $('aEnd').onclick=()=>{ G.endAttack(S); UI.sel=UI.tgt=null; save(); render(); };
+    h+=`<div class="btns"><button class="btn" id="aEnd">Angriff beenden ▶</button></div>`;
+    pn.innerHTML=h; $('aEnd').onclick=askEndAttack;
     return;
   }
   if (S.phase==='fortify'){
@@ -1171,6 +1171,15 @@ function renderPanel(){
     h+=`<div class="btns"><button class="btn pri" id="fEnd">Zug beenden ✓</button></div>`;
     pn.innerHTML=h; $('fEnd').onclick=()=>{ const r=G.endTurn(S); afterTurnEnd(r); };
   }
+}
+// Schutz vor Verklicken: Knopf ist kurz gesperrt, damit ein Doppeltipp ihn nicht auslöst
+function lockBtn(id){ const b=$(id); if(!b) return; b.disabled=true; setTimeout(()=>{ b.disabled=false; },700); }
+function askEndAttack(){
+  const pn=$('panel');
+  pn.innerHTML=`<div class="ptxt"><b>Angriff wirklich beenden?</b><br>Danach kannst du in diesem Zug nicht mehr angreifen.</div><div class="btns"><button class="btn red" id="aEndYes">Ja, beenden</button><button class="btn pri" id="aEndNo">Weiter angreifen</button></div>`;
+  lockBtn('aEndYes');
+  $('aEndNo').onclick=()=>renderPanel();
+  $('aEndYes').onclick=()=>{ const r=G.endAttack(S); if(r.err) return toast(r.err); UI.sel=UI.tgt=null; save(); render(); lockBtn('fEnd'); };
 }
 function sliderHTML(min,max,val){
   if (max<=min) return `<div class="ptxt" style="color:var(--mut)">Es ${max===1?'kann nur 1 Armee':`können nur genau ${max} Armeen`} ziehen.</div>`;
